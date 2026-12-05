@@ -1,11 +1,14 @@
 import aiosqlite
 import logging
+from pathlib import Path
 from typing import Optional, Tuple, Dict, Any
 from datetime import datetime
 
 logger = logging.getLogger(__name__)
 
-DB_PATH = "bot_database.db"
+DATA_DIR = Path(__file__).resolve().parent / "data"
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+DB_PATH = str(DATA_DIR / "bot_database.db")
 
 async def init_db():
     """Инициализация базы данных и создание таблиц."""
@@ -20,9 +23,26 @@ async def init_db():
                 avatar_file_id TEXT,
                 first_seen TIMESTAMP,
                 last_seen TIMESTAMP,
-                visits_count INTEGER DEFAULT 1
+                visits_count INTEGER DEFAULT 1,
+                profile TEXT DEFAULT 'teen',
+                supervisor_id INTEGER DEFAULT NULL,
+                onboarding_completed INTEGER DEFAULT 0
             )
         """)
+        # Добавляем колонки profile, supervisor_id, onboarding_completed, если их еще нет (для существующих БД)
+        try:
+            await db.execute("ALTER TABLE users ADD COLUMN profile TEXT DEFAULT 'teen'")
+        except Exception:
+            pass
+        try:
+            await db.execute("ALTER TABLE users ADD COLUMN supervisor_id INTEGER DEFAULT NULL")
+        except Exception:
+            pass
+        try:
+            await db.execute("ALTER TABLE users ADD COLUMN onboarding_completed INTEGER DEFAULT 0")
+        except Exception:
+            pass
+
         await db.execute("""
             CREATE TABLE IF NOT EXISTS messages (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -222,14 +242,14 @@ async def register_or_update_user(
     last_name: Optional[str],
     has_avatar: bool = False,
     avatar_file_id: Optional[str] = None
-) -> Tuple[bool, int]:
+) -> Tuple[bool, int, str, int]:
     """
     Регистрирует нового пользователя или обновляет существующего.
-    Возвращает кортеж: (is_new_user: bool, visits_count: int)
+    Возвращает кортеж: (is_new_user: bool, visits_count: int, profile: str, onboarding_completed: int)
     """
     now = datetime.utcnow().isoformat()
     async with aiosqlite.connect(DB_PATH) as db:
-        async with db.execute("SELECT visits_count FROM users WHERE user_id = ?", (user_id,)) as cursor:
+        async with db.execute("SELECT visits_count, profile, onboarding_completed FROM users WHERE user_id = ?", (user_id,)) as cursor:
             row = await cursor.fetchone()
 
         if row is None:
@@ -237,14 +257,17 @@ async def register_or_update_user(
             await db.execute("""
                 INSERT INTO users (
                     user_id, username, first_name, last_name,
-                    has_avatar, avatar_file_id, first_seen, last_seen, visits_count
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+                    has_avatar, avatar_file_id, first_seen, last_seen, visits_count,
+                    profile, onboarding_completed
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'teen', 0)
             """, (user_id, username, first_name, last_name, int(has_avatar), avatar_file_id, now, now))
             await db.commit()
-            return True, 1
+            return True, 1, 'teen', 0
         else:
             # Повторный визит
             visits_count = row[0] + 1
+            profile = row[1] or 'teen'
+            onboarding_completed = row[2] or 0
             await db.execute("""
                 UPDATE users
                 SET username = ?,
@@ -257,7 +280,46 @@ async def register_or_update_user(
                 WHERE user_id = ?
             """, (username, first_name, last_name, int(has_avatar), avatar_file_id, now, visits_count, user_id))
             await db.commit()
-            return False, visits_count
+            return False, visits_count, profile, onboarding_completed
+
+async def get_user_profile(user_id: int) -> dict:
+    """Получает профиль пользователя (profile, supervisor_id, onboarding_completed)."""
+    async with aiosqlite.connect(DB_PATH) as db:
+        async with db.execute("SELECT profile, supervisor_id, onboarding_completed FROM users WHERE user_id = ?", (user_id,)) as cursor:
+            row = await cursor.fetchone()
+            if row:
+                return {
+                    "profile": row[0] or "teen",
+                    "supervisor_id": row[1],
+                    "onboarding_completed": bool(row[2])
+                }
+            return {"profile": "teen", "supervisor_id": None, "onboarding_completed": False}
+
+async def set_user_profile(user_id: int, profile: str):
+    """Устанавливает профиль пользователя (senior, teen, parent)."""
+    async with aiosqlite.connect(DB_PATH) as db:
+        await db.execute("""
+            INSERT INTO users (user_id, profile, onboarding_completed, visits_count)
+            VALUES (?, ?, 1, 1)
+            ON CONFLICT(user_id) DO UPDATE SET profile = excluded.profile
+        """, (user_id, profile))
+        await db.commit()
+
+async def complete_user_onboarding(user_id: int, profile: str):
+    """Завершает онбординг и устанавливает выбранный профиль."""
+    async with aiosqlite.connect(DB_PATH) as db:
+        await db.execute("""
+            INSERT INTO users (user_id, profile, onboarding_completed, visits_count)
+            VALUES (?, ?, 1, 1)
+            ON CONFLICT(user_id) DO UPDATE SET profile = excluded.profile, onboarding_completed = 1
+        """, (user_id, profile))
+        await db.commit()
+
+async def set_user_supervisor(user_id: int, supervisor_id: Optional[int]):
+    """Устанавливает или сбрасывает Telegram ID родственника-супервизора."""
+    async with aiosqlite.connect(DB_PATH) as db:
+        await db.execute("UPDATE users SET supervisor_id = ? WHERE user_id = ?", (supervisor_id, user_id))
+        await db.commit()
 
 async def get_top_active_users(limit: int = 5) -> list:
     """Возвращает топ активных пользователей по количеству визитов."""
@@ -271,5 +333,89 @@ async def get_top_active_users(limit: int = 5) -> list:
             ORDER BY u.visits_count DESC, u.last_seen DESC
             LIMIT ?
         """, (limit,)) as cursor:
+            rows = await cursor.fetchall()
+            return [dict(r) for r in rows]
+
+async def get_all_users_with_stats() -> list:
+    """Возвращает список всех пользователей с детальной статистикой для панели администратора."""
+    async with aiosqlite.connect(DB_PATH) as db:
+        db.row_factory = aiosqlite.Row
+        async with db.execute("""
+            SELECT u.user_id, u.username, u.first_name, u.last_name,
+                   u.has_avatar, u.avatar_file_id, u.first_seen, u.last_seen, u.visits_count,
+                   (SELECT COUNT(*) FROM messages m WHERE m.user_id = u.user_id) AS messages_count,
+                   (SELECT COUNT(*) FROM scam_cases s WHERE s.user_id = u.user_id) AS scams_count,
+                   (SELECT text FROM messages m WHERE m.user_id = u.user_id ORDER BY m.id DESC LIMIT 1) AS last_message,
+                   (SELECT timestamp FROM messages m WHERE m.user_id = u.user_id ORDER BY m.id DESC LIMIT 1) AS last_message_time
+            FROM users u
+            ORDER BY COALESCE((SELECT timestamp FROM messages m WHERE m.user_id = u.user_id ORDER BY m.id DESC LIMIT 1), u.last_seen) DESC
+        """) as cursor:
+            rows = await cursor.fetchall()
+            return [dict(r) for r in rows]
+
+async def get_user_full_dialog(user_id: int) -> list:
+    """Возвращает полную хронологическую переписку выбранного пользователя с ботом."""
+    async with aiosqlite.connect(DB_PATH) as db:
+        db.row_factory = aiosqlite.Row
+        async with db.execute("""
+            SELECT id, user_id, sender, text, timestamp
+            FROM messages
+            WHERE user_id = ?
+            ORDER BY id ASC
+        """, (user_id,)) as cursor:
+            rows = await cursor.fetchall()
+            return [dict(r) for r in rows]
+
+async def get_admin_dashboard_stats() -> dict:
+    """Возвращает общую статистику для дашборда администратора."""
+    stats = {
+        "total_users": 0,
+        "total_messages": 0,
+        "total_scams": 0,
+        "total_rescued": 0,
+        "total_media": 0
+    }
+    async with aiosqlite.connect(DB_PATH) as db:
+        async with db.execute("SELECT COUNT(*) FROM users") as cur:
+            stats["total_users"] = (await cur.fetchone())[0]
+        async with db.execute("SELECT COUNT(*) FROM messages") as cur:
+            stats["total_messages"] = (await cur.fetchone())[0]
+        async with db.execute("SELECT COUNT(*) FROM scam_cases") as cur:
+            stats["total_scams"] = (await cur.fetchone())[0]
+        async with db.execute("SELECT COUNT(*) FROM scam_cases WHERE is_prevented = 1") as cur:
+            stats["total_rescued"] = (await cur.fetchone())[0]
+        async with db.execute("SELECT COUNT(*) FROM media_logs") as cur:
+            stats["total_media"] = (await cur.fetchone())[0]
+    return stats
+
+async def get_scam_cases_list(limit: int = 100) -> list:
+    """Возвращает список раскрытых мошенничеств для админ-панели."""
+    async with aiosqlite.connect(DB_PATH) as db:
+        db.row_factory = aiosqlite.Row
+        async with db.execute("""
+            SELECT s.id, s.user_id, u.username, u.first_name,
+                   s.scam_type, s.risk_level, s.summary, s.source,
+                   s.is_prevented, s.user_confirmed, s.timestamp
+            FROM scam_cases s
+            LEFT JOIN users u ON s.user_id = u.user_id
+            ORDER BY s.id DESC
+            LIMIT ?
+        """, (limit,)) as cursor:
+            rows = await cursor.fetchall()
+            return [dict(r) for r in rows]
+
+async def search_messages_db(query: str, limit: int = 100) -> list:
+    """Полнотекстовый поиск по сообщениям в базе данных."""
+    async with aiosqlite.connect(DB_PATH) as db:
+        db.row_factory = aiosqlite.Row
+        pattern = f"%{query}%"
+        async with db.execute("""
+            SELECT m.id, m.user_id, u.username, u.first_name, m.sender, m.text, m.timestamp
+            FROM messages m
+            LEFT JOIN users u ON m.user_id = u.user_id
+            WHERE m.text LIKE ?
+            ORDER BY m.id DESC
+            LIMIT ?
+        """, (pattern, limit)) as cursor:
             rows = await cursor.fetchall()
             return [dict(r) for r in rows]

@@ -19,8 +19,12 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 async def main():
-    if not config.BOT_TOKEN:
-        logger.error("ОШИБКА: BOT_TOKEN не задан! Укажите токен в файле .env")
+    missing = config.validate_required()
+    if missing:
+        logger.error(
+            f"ОШИБКА: не заданы обязательные переменные окружения: {', '.join(missing)}. "
+            "Укажите их в файле .env"
+        )
         sys.exit(1)
 
     # Инициализация базы данных
@@ -37,6 +41,13 @@ async def main():
     dp.callback_query.middleware(ChatLoggingMiddleware())
 
     dp.include_router(router)
+
+    # Запуск веб-панели базы данных администратора
+    try:
+        from admin_web import run_admin_server
+        await run_admin_server()
+    except Exception as e:
+        logger.warning(f"Не удалось запустить веб-панель администратора: {e}")
 
     logger.info("Бот AntiScammer запускается...")
     

@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🛡 AntiScammer — Панель Администратора</title>
+  <style>
+    :root {
+      --bg-main: #0e1621;
+      --bg-sidebar: #17212b;
+      --bg-card: #202b36;
+      --bg-hover: #2b3947;
+      --accent: #2481cc;
+      --accent-hover: #2f94e2;
+      --text-main: #f5f5f5;
+      --text-muted: #7f91a4;
+      --border-color: #242f3d;
+      --msg-user: #2b5278;
+      --msg-bot: #182533;
+      --danger: #e53935;
+      --warning: #fbc02d;
+      --success: #43a047;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg-main);
+      color: var(--text-main);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    /* Top Header */
+    header {
+      background: var(--bg-sidebar);
+      border-bottom: 1px solid var(--border-color);
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #fff;
+    }
+    .stats-row {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+    }
+    .stat-badge {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .stat-badge b { color: #fff; }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 500;
+      transition: background 0.2s;
+    }
+    .btn:hover { background: var(--accent-hover); }
+    .btn-secondary {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+    }
+    .btn-secondary:hover { background: var(--bg-hover); }
+
+    /* Layout */
+    .main-container {
+      display: flex;
+      flex: 1;
+      height: calc(100vh - 58px);
+      overflow: hidden;
+    }
+
+    /* Left Sidebar */
+    .sidebar {
+      width: 380px;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border-color);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+    .sidebar-tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border-color);
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 12px;
+      text-align: center;
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.85rem;
+      transition: color 0.2s, border-bottom 0.2s;
+    }
+    .tab-btn.active {
+      color: var(--accent);
+      border-bottom: 2px solid var(--accent);
+    }
+    .search-box {
+      padding: 12px;
+      border-bottom: 1px solid var(--border-color);
+    }
+    .search-box input {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 8px 12px;
+      color: #fff;
+      font-size: 0.85rem;
+      outline: none;
+    }
+    .search-box input:focus { border-color: var(--accent); }
+
+    .users-list {
+      flex: 1;
+      overflow-y: auto;
+    }
+    .user-card {
+      padding: 12px 16px;
+      border-bottom: 1px solid rgba(255,255,255,0.03);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      transition: background 0.15s;
+    }
+    .user-card:hover { background: var(--bg-hover); }
+    .user-card.active { background: #203142; border-left: 3px solid var(--accent); }
+    .avatar {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #3a7bd5, #3a6073);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+      font-size: 1.1rem;
+      color: #fff;
+      flex-shrink: 0;
+    }
+    .user-info {
+      flex: 1;
+      min-width: 0;
+    }
+    .user-header-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 4px;
+    }
+    .user-name {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .user-time {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+    .user-preview {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .badges-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 4px;
+    }
+    .badge {
+      font-size: 0.7rem;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-weight: 600;
+    }
+    .badge-msg { background: rgba(36, 129, 204, 0.2); color: #52a9ea; }
+    .badge-scam { background: rgba(229, 57, 53, 0.2); color: #ef5350; }
+
+    /* Right Dialog Pane */
+    .chat-pane {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-main);
+      overflow: hidden;
+    }
+    .chat-header {
+      padding: 12px 20px;
+      background: var(--bg-sidebar);
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .chat-header-user {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .chat-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: #fff;
+    }
+    .chat-subtitle {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+    .chat-messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .empty-state {
+      margin: auto;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 1.05rem;
+    }
+    .empty-state p { margin-top: 8px; font-size: 0.85rem; }
+
+    /* Message Bubbles */
+    .msg-wrap {
+      display: flex;
+      flex-direction: column;
+      max-width: 75%;
+    }
+    .msg-wrap.user { align-self: flex-end; align-items: flex-end; }
+    .msg-wrap.bot { align-self: flex-start; align-items: flex-start; }
+
+    .msg-sender {
+      font-size: 0.75rem;
+      margin-bottom: 3px;
+      color: var(--text-muted);
+      padding: 0 4px;
+    }
+    .msg-bubble {
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 0.92rem;
+      line-height: 1.45;
+      word-break: break-word;
+      position: relative;
+    }
+    .msg-wrap.user .msg-bubble {
+      background: var(--msg-user);
+      color: #fff;
+      border-bottom-right-radius: 3px;
+    }
+    .msg-wrap.bot .msg-bubble {
+      background: var(--msg-bot);
+      color: #e3e8ed;
+      border: 1px solid var(--border-color);
+      border-bottom-left-radius: 3px;
+    }
+    .msg-bubble pre, .msg-bubble code {
+      background: rgba(0,0,0,0.3);
+      padding: 2px 4px;
+      border-radius: 4px;
+      font-family: monospace;
+    }
+    .msg-time {
+      font-size: 0.7rem;
+      color: rgba(255,255,255,0.45);
+      margin-top: 4px;
+      text-align: right;
+    }
+
+    /* Scam cases table view */
+    .scam-table-container {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+    th {
+      background: var(--bg-sidebar);
+      padding: 10px 14px;
+      text-align: left;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border-color);
+    }
+    td {
+      padding: 12px 14px;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+      vertical-align: top;
+    }
+    tr:hover { background: rgba(255,255,255,0.02); }
+    .risk-badge {
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      display: inline-block;
+    }
+    .risk-critical { background: rgba(229,57,53,0.25); color: #ff6e6a; border: 1px solid rgba(229,57,53,0.4); }
+    .risk-high { background: rgba(255,112,67,0.25); color: #ff8a65; border: 1px solid rgba(255,112,67,0.4); }
+    .risk-medium { background: rgba(251,192,45,0.25); color: #ffd54f; border: 1px solid rgba(251,192,45,0.4); }
+    .risk-low { background: rgba(67,160,71,0.25); color: #81c784; border: 1px solid rgba(67,160,71,0.4); }
+
+    /* Scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.25); }
+  </style>
+</head>
+<body>
+
+  <!-- Top Navigation Header -->
+  <header>
+    <div class="logo">
+      <span>🛡</span>
+      <span>AntiScammer AI Admin</span>
+    </div>
+
+    <div class="stats-row">
+      <div class="stat-badge">👥 Пользователей: <b id="stat-users">0</b></div>
+      <div class="stat-badge">💬 Сообщений: <b id="stat-messages">0</b></div>
+      <div class="stat-badge">🚨 Раскрыто скамов: <b id="stat-scams">0</b></div>
+      <div class="stat-badge">🙌 Спасённых: <b id="stat-rescued">0</b></div>
+      <div class="stat-badge">📁 Медиафайлов: <b id="stat-media">0</b></div>
+    </div>
+
+    <div class="header-actions">
+      <button class="btn btn-secondary" onclick="refreshData()">🔄 Обновить</button>
+      <button class="btn btn-secondary" id="auto-btn" onclick="toggleAutoRefresh()">⏱ Авто: ВКЛ</button>
+    </div>
+  </header>
+
+  <!-- Main Viewport -->
+  <div class="main-container">
+
+    <!-- Left Sidebar -->
+    <div class="sidebar">
+      <div class="sidebar-tabs">
+        <button class="tab-btn active" id="tab-chats-btn" onclick="switchTab('chats')">💬 Чаты пользователей</button>
+        <button class="tab-btn" id="tab-scams-btn" onclick="switchTab('scams')">🚨 Журнал мошенников</button>
+      </div>
+
+      <div class="search-box">
+        <input type="text" id="search-input" placeholder="🔍 Поиск по имени, username или тексту..." oninput="handleSearch()">
+      </div>
+
+      <div class="users-list" id="users-list">
+        <div style="padding: 20px; text-align: center; color: var(--text-muted);">Загрузка пользователей...</div>
+      </div>
+    </div>
+
+    <!-- Right Chat / Content Pane -->
+    <div class="chat-pane" id="chat-pane">
+      <div class="chat-header" id="chat-header" style="display: none;">
+        <div class="chat-header-user">
+          <div class="avatar" id="active-avatar">?</div>
+          <div>
+            <div class="chat-title" id="active-name">Пользователь</div>
+            <div class="chat-subtitle" id="active-subtitle">ID: 0 • @username</div>
+          </div>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button class="btn btn-secondary" onclick="exportActiveChat()">📥 Экспорт переписки</button>
+        </div>
+      </div>
+
+      <div class="chat-messages" id="chat-messages">
+        <div class="empty-state">
+          <div>👈 Выберите пользователя из списка слева</div>
+          <p>Здесь отобразится полная история переписки, включая текстовые сообщения, голосовые, видео и вердикты ИИ.</p>
+        </div>
+      </div>
+
+      <!-- Scams Table Container (hidden by default) -->
+      <div class="scam-table-container" id="scam-container" style="display: none;">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Время</th>
+              <th>Пользователь</th>
+              <th>Тип схемы</th>
+              <th>Уровень риска</th>
+              <th>Источник</th>
+              <th>Резюме ИИ</th>
+              <th>Статус</th>
+            </tr>
+          </thead>
+          <tbody id="scam-tbody">
+            <tr><td colspan="8" style="text-align:center;">Загрузка...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+    </div>
+
+  </div>
+
+  <script>
+    let currentTab = 'chats';
+    let usersData = [];
+    let selectedUserId = null;
+    let autoRefreshTimer = null;
+    let autoRefreshActive = true;
+
+    // Инициализация
+    window.addEventListener('DOMContentLoaded', () => {
+      loadStats();
+      loadUsers();
+      startAutoRefresh();
+    });
+
+    async function loadStats() {
+      try {
+        const res = await fetch('/api/stats');
+        const data = await res.json();
+        document.getElementById('stat-users').innerText = data.total_users;
+        document.getElementById('stat-messages').innerText = data.total_messages;
+        document.getElementById('stat-scams').innerText = data.total_scams;
+        document.getElementById('stat-rescued').innerText = data.total_rescued;
+        document.getElementById('stat-media').innerText = data.total_media;
+      } catch (e) {
+        console.error('Ошибка загрузки статистики:', e);
+      }
+    }
+
+    async function loadUsers() {
+      try {
+        const res = await fetch('/api/users');
+        usersData = await res.json();
+        renderUsersList(usersData);
+      } catch (e) {
+        console.error('Ошибка загрузки пользователей:', e);
+      }
+    }
+
+    function renderUsersList(users) {
+      const listEl = document.getElementById('users-list');
+      if (!users || users.length === 0) {
+        listEl.innerHTML = '<div style="padding: 20px; text-align: center; color: var(--text-muted);">Пользователи не найдены</div>';
+        return;
+      }
+
+      listEl.innerHTML = users.map(u => {
+        const activeClass = (u.user_id === selectedUserId) ? 'active' : '';
+        const displayName = u.first_name || u.username || `User #${u.user_id}`;
+        const initial = displayName.charAt(0).toUpperCase();
+        const timeStr = u.last_message_time ? formatTime(u.last_message_time) : (u.last_seen ? formatTime(u.last_seen) : '');
+        const preview = u.last_message ? escapeHtml(u.last_message) : 'Нет сообщений';
+
+        return `
+          <div class="user-card ${activeClass}" onclick="selectUser(${u.user_id})">
+            <div class="avatar">${initial}</div>
+            <div class="user-info">
+              <div class="user-header-line">
+                <span class="user-name">${escapeHtml(displayName)}</span>
+                <span class="user-time">${timeStr}</span>
+              </div>
+              <div class="user-preview">${preview}</div>
+              <div class="badges-row">
+                <span class="badge badge-msg">${u.messages_count || 0} сообщ.</span>
+                ${u.scams_count > 0 ? `<span class="badge badge-scam">🚨 ${u.scams_count} скам</span>` : ''}
+                ${u.username ? `<span style="font-size:0.75rem; color:var(--text-muted);">@${escapeHtml(u.username)}</span>` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function selectUser(userId) {
+      selectedUserId = userId;
+      renderUsersList(usersData);
+
+      const user = usersData.find(u => u.user_id === userId);
+      if (user) {
+        const displayName = user.first_name || user.username || `User #${user.user_id}`;
+        document.getElementById('active-name').innerText = displayName;
+        document.getElementById('active-avatar').innerText = displayName.charAt(0).toUpperCase();
+        document.getElementById('active-subtitle').innerText = `ID: ${user.user_id} • ${user.username ? '@' + user.username : 'без юзернейма'} • Визитов: ${user.visits_count}`;
+        document.getElementById('chat-header').style.display = 'flex';
+      }
+
+      await loadDialog(userId);
+    }
+
+    async function loadDialog(userId) {
+      const messagesEl = document.getElementById('chat-messages');
+      try {
+        const res = await fetch(`/api/dialog/${userId}`);
+        const messages = await res.json();
+
+        if (!messages || messages.length === 0) {
+          messagesEl.innerHTML = '<div class="empty-state">У этого пользователя пока нет сообщений в базе данных.</div>';
+          return;
+        }
+
+        messagesEl.innerHTML = messages.map(m => {
+          const isUser = m.sender === 'user';
+          const senderLabel = isUser ? '👤 Пользователь' : '🤖 AntiScammer AI';
+          const wrapClass = isUser ? 'user' : 'bot';
+          const time = formatFullTime(m.timestamp);
+
+          return `
+            <div class="msg-wrap ${wrapClass}">
+              <div class="msg-sender">${senderLabel}</div>
+              <div class="msg-bubble">
+                <div>${formatMessageText(m.text)}</div>
+                <div class="msg-time">${time}</div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        // Скролл вниз
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+      } catch (e) {
+        console.error('Ошибка загрузки сообщений:', e);
+      }
+    }
+
+    async function loadScamCases() {
+      const tbody = document.getElementById('scam-tbody');
+      try {
+        const res = await fetch('/api/scams');
+        const scams = await res.json();
+
+        if (!scams || scams.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;">Случаев мошенничества пока не зафиксировано.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = scams.map(s => {
+          const riskClass = getRiskBadgeClass(s.risk_level);
+          const userDisplay = s.username ? `@${escapeHtml(s.username)}` : (s.first_name || `ID ${s.user_id}`);
+          const sourceBadge = getSourceBadge(s.source);
+
+          return `
+            <tr>
+              <td><code>#${s.id}</code></td>
+              <td style="white-space:nowrap;">${formatFullTime(s.timestamp)}</td>
+              <td><a href="javascript:void(0)" onclick="openUserFromTable(${s.user_id})" style="color:var(--accent); text-decoration:none;">${userDisplay}</a></td>
+              <td><b>${escapeHtml(s.scam_type || '—')}</b></td>
+              <td><span class="risk-badge ${riskClass}">${escapeHtml(s.risk_level || '—')}</span></td>
+              <td>${sourceBadge}</td>
+              <td style="max-width:350px;">${escapeHtml(s.summary || '—')}</td>
+              <td>${s.user_confirmed ? '🛡 <b style="color:#81c784">Спасён</b>' : '⚠️ Предупреждён'}</td>
+            </tr>
+          `;
+        }).join('');
+      } catch (e) {
+        console.error('Ошибка загрузки скам-кейсов:', e);
+      }
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      const chatsBtn = document.getElementById('tab-chats-btn');
+      const scamsBtn = document.getElementById('tab-scams-btn');
+      const chatMessages = document.getElementById('chat-messages');
+      const chatHeader = document.getElementById('chat-header');
+      const scamContainer = document.getElementById('scam-container');
+
+      if (tab === 'chats') {
+        chatsBtn.classList.add('active');
+        scamsBtn.classList.remove('active');
+        chatMessages.style.display = 'flex';
+        if (selectedUserId) chatHeader.style.display = 'flex';
+        scamContainer.style.display = 'none';
+      } else {
+        scamsBtn.classList.add('active');
+        chatsBtn.classList.remove('active');
+        chatMessages.style.display = 'none';
+        chatHeader.style.display = 'none';
+        scamContainer.style.display = 'block';
+        loadScamCases();
+      }
+    }
+
+    function openUserFromTable(userId) {
+      switchTab('chats');
+      selectUser(userId);
+    }
+
+    function handleSearch() {
+      const q = document.getElementById('search-input').value.toLowerCase().trim();
+      if (!q) {
+        renderUsersList(usersData);
+        return;
+      }
+      const filtered = usersData.filter(u => {
+        const name = (u.first_name || '').toLowerCase();
+        const uname = (u.username || '').toLowerCase();
+        const id = String(u.user_id);
+        const lastMsg = (u.last_message || '').toLowerCase();
+        return name.includes(q) || uname.includes(q) || id.includes(q) || lastMsg.includes(q);
+      });
+      renderUsersList(filtered);
+    }
+
+    function refreshData() {
+      loadStats();
+      loadUsers();
+      if (selectedUserId && currentTab === 'chats') {
+        loadDialog(selectedUserId);
+      } else if (currentTab === 'scams') {
+        loadScamCases();
+      }
+    }
+
+    function toggleAutoRefresh() {
+      autoRefreshActive = !autoRefreshActive;
+      const btn = document.getElementById('auto-btn');
+      if (autoRefreshActive) {
+        btn.innerText = '⏱ Авто: ВКЛ';
+        btn.classList.remove('btn-secondary');
+        startAutoRefresh();
+      } else {
+        btn.innerText = '⏱ Авто: ВЫКЛ';
+        btn.classList.add('btn-secondary');
+        if (autoRefreshTimer) clearInterval(autoRefreshTimer);
+      }
+    }
+
+    function startAutoRefresh() {
+      if (autoRefreshTimer) clearInterval(autoRefreshTimer);
+      autoRefreshTimer = setInterval(() => {
+        if (autoRefreshActive) {
+          loadStats();
+          if (selectedUserId && currentTab === 'chats') {
+            loadDialog(selectedUserId);
+          }
+        }
+      }, 5000);
+    }
+
+    async function exportActiveChat() {
+      if (!selectedUserId) return;
+      try {
+        const res = await fetch(`/api/dialog/${selectedUserId}`);
+        const messages = await res.json();
+        const user = usersData.find(u => u.user_id === selectedUserId);
+        const title = user ? (user.username || user.first_name || user.user_id) : selectedUserId;
+
+        let content = `=== ПЕРЕПИСКА С ПОЛЬЗОВАТЕЛЕМ ${title} (ID: ${selectedUserId}) ===\n\n`;
+        messages.forEach(m => {
+          content += `[${m.timestamp}] ${m.sender.toUpperCase()}:\n${m.text}\n\n-------------------\n\n`;
+        });
+
+        const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `chat_history_${selectedUserId}.txt`;
+        a.click();
+      } catch (e) {
+        alert('Ошибка при экспорте переписки: ' + e);
+      }
+    }
+
+    function formatTime(isoStr) {
+      if (!isoStr) return '';
+      const d = new Date(isoStr);
+      const now = new Date();
+      if (d.toDateString() === now.toDateString()) {
+        return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      }
+      return d.toLocaleDateString([], { day: '2-digit', month: '2-digit' });
+    }
+
+    function formatFullTime(isoStr) {
+      if (!isoStr) return '';
+      const d = new Date(isoStr);
+      return d.toLocaleString([], { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    function formatMessageText(text) {
+      if (!text) return '';
+      // Если это HTML от бота (содержит <b>, <code>, <i>) — оставляем форматирование
+      if (text.includes('<b>') || text.includes('<i>') || text.includes('<code>')) {
+        return text.replace(/\n/g, '<br>');
+      }
+      return escapeHtml(text).replace(/\n/g, '<br>');
+    }
+
+    function getRiskBadgeClass(level) {
+      if (!level) return 'risk-low';
+      const l = level.toLowerCase();
+      if (l.includes('критическ') || l.includes('critical')) return 'risk-critical';
+      if (l.includes('высок') || l.includes('high')) return 'risk-high';
+      if (l.includes('средн') || l.includes('medium')) return 'risk-medium';
+      return 'risk-low';
+    }
+
+    function getSourceBadge(source) {
+      if (source === 'voice') return '🎙 Голос';
+      if (source === 'video') return '📹 Видео';
+      if (source === 'image') return '🖼 Скриншот';
+      if (source === 'history') return '📜 История';
+      return '💬 Текст';
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+  </script>
+</body>
+</html>
