@@ -56,6 +56,12 @@ class TestAdminWebAuth(AioHTTPTestCase):
             self.assertEqual(resp.status, 200)
             self.assertEqual(await resp.json(), {"total_users": 1})
 
+    async def test_health_endpoint_without_auth_even_when_password_set(self):
+        with patch.object(config, "ADMIN_WEB_PASSWORD", "secret123"):
+            resp = await self.client.get("/api/health")
+            self.assertEqual(resp.status, 200)
+            self.assertEqual(await resp.json(), {"status": "ok"})
+
 
 if __name__ == "__main__":
     unittest.main()

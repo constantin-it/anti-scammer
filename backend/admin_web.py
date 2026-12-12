@@ -21,6 +21,9 @@ FRONTEND_INDEX = Path(__file__).resolve().parent.parent / "frontend" / "index.ht
 async def handle_index(request):
     return web.FileResponse(FRONTEND_INDEX)
 
+async def handle_api_health(request):
+    return web.json_response({"status": "ok"})
+
 async def handle_api_stats(request):
     stats = await get_admin_dashboard_stats()
     return web.json_response(stats)
@@ -68,7 +71,9 @@ def _check_basic_auth(auth_header: str) -> bool:
 
 @web.middleware
 async def basic_auth_middleware(request: web.Request, handler):
-    """Требует HTTP Basic Auth для всех маршрутов, если задан ADMIN_WEB_PASSWORD."""
+    """Требует HTTP Basic Auth для всех маршрутов, кроме /api/health, если задан ADMIN_WEB_PASSWORD."""
+    if request.path == "/api/health":
+        return await handler(request)
     if config.ADMIN_WEB_PASSWORD:
         auth_header = request.headers.get("Authorization", "")
         if not _check_basic_auth(auth_header):
@@ -83,6 +88,7 @@ async def basic_auth_middleware(request: web.Request, handler):
 def create_admin_app() -> web.Application:
     app = web.Application(middlewares=[basic_auth_middleware])
     app.router.add_get("/", handle_index)
+    app.router.add_get("/api/health", handle_api_health)
     app.router.add_get("/api/stats", handle_api_stats)
     app.router.add_get("/api/users", handle_api_users)
     app.router.add_get("/api/dialog/{user_id}", handle_api_dialog)

@@ -1,3 +1,4 @@
+import os
 import aiosqlite
 import logging
 from pathlib import Path
@@ -6,7 +7,7 @@ from datetime import datetime
 
 logger = logging.getLogger(__name__)
 
-DATA_DIR = Path(__file__).resolve().parent / "data"
+DATA_DIR = Path(os.getenv("DATA_DIR", str(Path(__file__).resolve().parent / "data")))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH = str(DATA_DIR / "bot_database.db")
 
